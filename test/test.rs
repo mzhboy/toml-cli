@@ -249,3 +249,44 @@ fn check_eq(expected: &str, actual: &str) {
 ", expected, actual);
     }
 }
+
+#[test]
+fn set_install_args() {
+    let input = include_str!("test.toml");
+    let expected = include_str!("test-expected.toml");
+    for flag in [
+        None,
+        Some("-i"),
+        Some("--in-place"),
+        Some("-w"),
+        Some("--write"),
+    ] {
+        let mut t = TestCaseState::new();
+        t.write_file(input);
+        t.cmd.arg("set").args(flag);
+        t.cmd
+            .args([&t.filename(), "packages.argus.install_args", r#"["/S"]"#]);
+        let output = t.expect_success();
+        if flag.is_some() {
+            assert!(output.is_empty());
+            check_eq(expected, &t.read_file());
+        } else {
+            check_eq(expected, &output);
+            check_eq(input, &t.read_file());
+        }
+    }
+}
+
+tomltest!(set_nested_array, |mut t: TestCaseState| {
+    t.write_file("args = [] # keep\n");
+    t.cmd
+        .args(["set", &t.filename(), "args", r#"["a,b", [1, true]]"#]);
+    check_eq("args = [\"a,b\", [1, true]] # keep\n", &t.expect_success());
+});
+
+tomltest!(invalid_array_preserves_file, |mut t: TestCaseState| {
+    t.write_file(INITIAL);
+    t.cmd.args(["set", "-i", &t.filename(), "x.y", "[1,,2]"]);
+    t.expect_error();
+    check_eq(INITIAL, &t.read_file());
+});

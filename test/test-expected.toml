@@ -1,0 +1,8 @@
+ [packages]
+    [packages.argus]
+    asset_filters = ["setup"]
+    desc = "现代 Windows 任务管理器 · A modern task manager for Windows, built with Rust and GPUI Kit."
+    is_gui = true
+    name = "argus"
+    repo = "Ray-lea/Argus"
+    install_args = ["/S"]

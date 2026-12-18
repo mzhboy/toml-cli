@@ -8,7 +8,7 @@ use anyhow::Error;
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use structopt::StructOpt;
 use thiserror::Error;
-use toml_edit::{value, Document, Formatted, Item, Table, Value};
+use toml_edit::{Document, Item, Table, Value};
 
 use query_parser::{parse_query, Query, TpathSegment};
 
@@ -44,7 +44,7 @@ enum Args {
 
     /// Edit the file to set some data.
     ///
-    /// Specify `--write`/`-w` to write back to the input file, otherwise the
+    /// Specify `--in-place`/`-i` to write back to the input file, otherwise the
     /// modified file is printed.
     Set {
         /// Path to the TOML file to read
@@ -54,8 +54,12 @@ enum Args {
         /// Query within the TOML data (e.g. `dependencies.serde`, `foo[0].bar`)
         query: String,
 
-        /// String value to place at the given spot (bool, array, etc. are TODO)
-        value_str: String, // TODO more forms
+        /// String, number, boolean, or TOML array
+        value_str: String,
+
+        /// Update the input file instead of printing the result
+        #[structopt(short, long)]
+        in_place: bool,
 
         /// Write back to file
         #[structopt(short, long)]
@@ -102,8 +106,9 @@ fn main() {
             path,
             query,
             value_str,
+            in_place,
             write,
-        } => set(&path, &query, &value_str, write),
+        } => set(&path, &query, &value_str, write || in_place),
     };
     result.unwrap_or_else(|err| {
         match err.downcast::<SilentError>() {
@@ -193,7 +198,10 @@ fn print_toml_fragment(doc: &Document, tpath: &[TpathSegment]) {
 
 fn set(path: &PathBuf, query: &str, value_str: &str, write: bool) -> Result<(), Error> {
     let tpath = parse_query_cli(query)?.0;
-    let mut doc = read_parse(path)?;
+    let input = fs::read_to_string(path)?;
+    let mut doc = input.parse::<Document>()?;
+    let mut replacement = parse_value(value_str)?;
+    let mut inserted = false;
 
     let mut item = doc.as_item_mut();
     let mut already_inline = false;
@@ -231,65 +239,69 @@ fn set(path: &PathBuf, query: &str, value_str: &str, write: bool) -> Result<(), 
                         }
                     }
                 };
+                if tpath.is_empty() {
+                    if let Item::Table(table) = item {
+                        inserted = prepare_key(table, n);
+                    }
+                }
                 item = &mut item[n];
             }
         }
     }
 
-    // Use our new parse_value function instead of the direct value() call
-    *item = parse_value(value_str);
+    if let Some(old) = item.as_value() {
+        *replacement.decor_mut() = old.decor().clone();
+    }
+    *item = Item::Value(replacement);
 
+    let mut output = doc.to_string();
+    // Reuse a final blank line only when appending at the end of the file.
+    if let Some(prefix) = input.strip_suffix("\n\n") {
+        if inserted && output.starts_with(prefix) && output.ends_with("\n\n") {
+            output.pop();
+        }
+    }
     if write {
-        fs::write(path, doc.to_string())?;
+        fs::write(path, output)?;
     } else {
-        print!("{}", doc);
+        print!("{}", output);
     }
     Ok(())
 }
 
-fn parse_value(value_str: &str) -> toml_edit::Item {
-    // Check for boolean values
-    if value_str == "true" {
-        return value(true);
-    } else if value_str == "false" {
-        return value(false);
+fn prepare_key(table: &mut Table, name: &str) -> bool {
+    if table.contains_key(name) {
+        return false;
     }
+    // Copy only indentation, never a sibling's leading comments.
+    let indent = table
+        .iter()
+        .filter(|(_, v)| v.is_value())
+        .last()
+        .and_then(|(key, _)| table.key_decor(key)?.prefix())
+        .and_then(|prefix| prefix.rsplit('\n').next())
+        .unwrap_or_default()
+        .to_owned();
+    table[name] = Item::None;
+    table.key_decor_mut(name).unwrap().set_prefix(indent);
+    true
+}
 
-    // Check if it's a number (integer or float)
-    if let Ok(int_val) = value_str.parse::<i64>() {
-        return value(int_val);
+fn parse_value(value_str: &str) -> Result<Value, Error> {
+    let trimmed = value_str.trim();
+    if trimmed.starts_with('[') && trimmed.ends_with(']') {
+        return Ok(trimmed.parse::<Value>()?);
     }
-    if let Ok(float_val) = value_str.parse::<f64>() {
-        return value(float_val);
+    if let Ok(v) = value_str.parse::<bool>() {
+        return Ok(v.into());
     }
-
-    // Check for arrays (basic implementation)
-    if value_str.starts_with('[') && value_str.ends_with(']') {
-        let inner = &value_str[1..value_str.len() - 1];
-        let elements: Vec<&str> = inner
-            .split(',')
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .collect();
-
-        let mut array = toml_edit::Array::new();
-
-        for elem in elements {
-            // Recursively parse each element
-            let parsed = parse_value(elem);
-            if let Item::Value(v) = parsed {
-                array.push(v);
-            } else {
-                // Fallback to string if we couldn't parse it as a specific type
-                array.push(Value::String(Formatted::new(elem.into())));
-            }
-        }
-
-        return Item::Value(Value::Array(array));
+    if let Ok(v) = value_str.parse::<i64>() {
+        return Ok(v.into());
     }
-
-    // Default to string
-    value(value_str)
+    if let Ok(v) = value_str.parse::<f64>() {
+        return Ok(v.into());
+    }
+    Ok(value_str.into())
 }
 
 fn parse_query_cli(query: &str) -> Result<Query, CliError> {
