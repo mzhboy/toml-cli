@@ -1,0 +1,95 @@
+name: Build and release
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.deleted == false
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Static Linux binaries also run on OpenWrt with a matching CPU.
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-musl, name: linux-amd64-musl }
+          - { runner: ubuntu-latest, target: aarch64-unknown-linux-musl, name: linux-arm64-musl }
+          - { runner: ubuntu-latest, target: armv7-unknown-linux-musleabi, name: linux-armv7-musleabi }
+          - { runner: ubuntu-latest, target: armv7-unknown-linux-musleabihf, name: linux-armv7-musleabihf }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, name: windows-amd64 }
+          - { runner: windows-latest, target: aarch64-pc-windows-msvc, name: windows-arm64 }
+          - { runner: macos-latest, target: x86_64-apple-darwin, name: macos-amd64 }
+          - { runner: macos-latest, target: aarch64-apple-darwin, name: macos-arm64 }
+    env:
+      TARGET: ${{ matrix.target }}
+      PACKAGE: toml-${{ matrix.name }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: z
+      CARGO_PROFILE_RELEASE_LTO: fat
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      CARGO_PROFILE_RELEASE_PANIC: abort
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build release binary
+        shell: bash
+        run: |
+          rustup target add "$TARGET"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export RUSTFLAGS="-C linker=rust-lld -C target-feature=+crt-static"
+          fi
+          cargo build --locked --release --bin toml --target "$TARGET"
+
+      - name: Verify static linking
+        if: runner.os == 'Linux'
+        run: |
+          elf=$(readelf -l -d "target/$TARGET/release/toml")
+          if grep -Eq 'INTERP|NEEDED' <<< "$elf"; then
+            echo "::error::Expected a static musl binary"
+            exit 1
+          fi
+
+      - name: Package Linux and macOS
+        if: runner.os != 'Windows'
+        run: |
+          mkdir dist
+          tar -cJf "dist/$PACKAGE.tar.xz" -C "target/$TARGET/release" toml
+
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        run: |
+          New-Item -ItemType Directory -Path dist
+          Compress-Archive -Path "target/$env:TARGET/release/toml.exe" -DestinationPath "dist/$env:PACKAGE.zip" -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PACKAGE }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.ref_type == 'tag' && github.event.deleted == false
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: toml-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish archives and checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum *.tar.xz *.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes *.tar.xz *.zip SHA256SUMS
