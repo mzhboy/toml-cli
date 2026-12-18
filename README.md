@@ -34,7 +34,6 @@ place `toml` (Windows: `toml.exe`) in a directory on your `PATH`.
 | Platform | Architectures | Archive |
 | --- | --- | --- |
 | Linux and OpenWrt (static musl) | amd64, arm64, armv7 | `.tar.xz` |
-| macOS | arm64 | `.tar.xz` |
 | Windows | amd64, arm64 | `.zip` |
 
 For ARMv7, choose `musleabi` for soft float or `musleabihf` for hard float.

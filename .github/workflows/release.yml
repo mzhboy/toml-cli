@@ -20,8 +20,6 @@ jobs:
           - { runner: ubuntu-latest, target: armv7-unknown-linux-musleabihf, name: linux-armv7-musleabihf }
           - { runner: windows-latest, target: x86_64-pc-windows-msvc, name: windows-amd64 }
           - { runner: windows-latest, target: aarch64-pc-windows-msvc, name: windows-arm64 }
-          # Cross-compile for Apple silicon to avoid ARM runner capacity limits.
-          - { runner: macos-15-intel, target: aarch64-apple-darwin, name: macos-arm64 }
     env:
       TARGET: ${{ matrix.target }}
       PACKAGE: toml-${{ matrix.name }}
@@ -53,12 +51,8 @@ jobs:
             exit 1
           fi
 
-      - name: Verify Apple silicon binary
-        if: runner.os == 'macOS'
-        run: test "$(lipo -archs "target/$TARGET/release/toml")" = arm64
-
-      - name: Package Linux and macOS
-        if: runner.os != 'Windows'
+      - name: Package Linux
+        if: runner.os == 'Linux'
         run: |
           mkdir dist
           tar -cJf "dist/$PACKAGE.tar.xz" -C "target/$TARGET/release" toml
