@@ -28,35 +28,21 @@ changes** are anticipated.
 
 ## Installation
 
-### Linux download
+Download the archive for your system from **Releases**. Extract it and
+place `toml` (Windows: `toml.exe`) in a directory on your `PATH`.
 
-[Precompiled binaries are published for Linux.][releases]
-The binaries are static executables, and work on any Linux
-distribution.
+| Platform | Architectures | Archive |
+| --- | --- | --- |
+| Linux and OpenWrt (static musl) | amd64, arm64, armv7 | `.tar.xz` |
+| macOS | amd64, arm64 | `.tar.xz` |
+| Windows | amd64, arm64 | `.zip` |
 
-Currently no binaries are published for other platforms.
-Doing so for more platforms is a desired future step
-([#22], [#21], [#5]).  In the meantime, see Cargo instructions below.
+For ARMv7, choose `musleabi` for soft float or `musleabihf` for hard float.
 
-[releases]: https://github.com/gnprice/toml-cli/releases
+### Build from source
 
-
-### Using Cargo
-
-If you have Cargo (the Rust build tool) installed, you can install the
-`toml` CLI by running:
-```
-$ cargo install toml-cli
-```
-
-To install Cargo, follow the instructions [on rust-lang.org][install-rust].
-
-[install-rust]: https://www.rust-lang.org/learn/get-started
-
-[#5]: https://github.com/gnprice/toml-cli/issues/5
-[#21]: https://github.com/gnprice/toml-cli/issues/21
-[#22]: https://github.com/gnprice/toml-cli/issues/22
-
+Run `cargo build --release --locked` in the project directory. The binary
+is in `target/release/`. To install directly, run `cargo install --path . --locked`.
 
 ## Usage
 
@@ -95,7 +81,7 @@ jemalloc
 (The TOML path `.` is an alias for the empty path, describing the
 whole file.)
 
-### Writing (ish): `toml set`
+### Writing: `toml set`
 
 To edit the data, pass a TOML path specifying where in the parse tree
 to put it, and then the data value to place there:
@@ -114,80 +100,17 @@ b = "c"
 y = "z"
 ```
 
-This subcommand is quite raw in two respects:
- * We don't actually edit the file; we only print out the new version.
- * The value to be set must be a string; input of booleans, arrays, etc.
-   is unimplemented.
+By default, `set` prints the edited document and leaves the file unchanged.
+Use `-i` or `--in-place` to save the result directly. The existing `-w` and
+`--write` options work the same way.
 
-## Reference
+Pass arrays as TOML, including quotes around string elements. In a POSIX
+shell, wrap the array in single quotes to keep it together as one argument.
 
-### Base command `toml`
-
-```
-$ toml --help
-toml-cli 0.2.3
-A simple CLI for editing and querying TOML files.
-
-USAGE:
-    toml <SUBCOMMAND>
-
-FLAGS:
-    -h, --help       Prints help information
-    -V, --version    Prints version information
-
-SUBCOMMANDS:
-    get     Print some data from the file
-    help    Prints this message or the help of the given subcommand(s)
-    set     Edit the file to set some data (currently, just print modified version)
+```sh
+toml set -i config.toml packages.argus.install_args '["/S"]'
 ```
 
-### `toml get`
+## Command reference
 
-```
-$ toml get --help
-toml-get 0.2.3
-Print some data from the file
-
-Read the given TOML file, find the data within it at the given query,
-and print.
-
-If the TOML document does not have the given key, exit with a
-failure status.
-
-Output is JSON by default.  With `--raw`/`-r`, if the data is a
-string, print it directly.  With `--output-toml`, print the data
-as a fragment of TOML.
-
-USAGE:
-    toml get [FLAGS] <path> <query>
-
-FLAGS:
-    -h, --help           Prints help information
-        --output-toml    Print as a TOML fragment (default: print as JSON)
-    -r, --raw            Print strings raw, not as JSON
-    -V, --version        Prints version information
-
-ARGS:
-    <path>     Path to the TOML file to read
-    <query>    Query within the TOML data (e.g. `dependencies.serde`, `foo[0].bar`)
-```
-
-### `toml set`
-
-```
-$ toml set --help
-toml-set 0.2.3
-Edit the file to set some data (currently, just print modified version)
-
-USAGE:
-    toml set <path> <query> <value-str>
-
-FLAGS:
-    -h, --help       Prints help information
-    -V, --version    Prints version information
-
-ARGS:
-    <path>         Path to the TOML file to read
-    <query>        Query within the TOML data (e.g. `dependencies.serde`, `foo[0].bar`)
-    <value-str>    String value to place at the given spot (bool, array, etc. are TODO)
-```
+Run `toml --help`, `toml get --help`, or `toml set --help` for all options.
