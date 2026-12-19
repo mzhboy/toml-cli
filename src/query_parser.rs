@@ -10,14 +10,14 @@ pub enum TpathSegment {
 }
 
 use nom::{
+    Err, IResult,
     branch::alt,
-    bytes::complete::{escaped_transform, tag, take_while1, take_while_m_n},
+    bytes::complete::{escaped_transform, tag, take_while_m_n, take_while1},
     character::complete::{char, digit1, none_of, one_of},
     combinator::{all_consuming, map, map_res},
     error::Error,
     multi::many0,
     sequence::{delimited, preceded, tuple},
-    Err, IResult,
 };
 
 fn hex_unicode_scalar(len: usize, s: &str) -> IResult<&str, char> {

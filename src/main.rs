@@ -10,7 +10,7 @@ use structopt::StructOpt;
 use thiserror::Error;
 use toml_edit::{Document, Item, Table, Value};
 
-use query_parser::{parse_query, Query, TpathSegment};
+use query_parser::{Query, TpathSegment, parse_query};
 
 // TODO: Get more of the description in the README into the CLI help.
 #[derive(StructOpt)]
