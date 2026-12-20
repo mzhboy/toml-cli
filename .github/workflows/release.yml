@@ -15,6 +15,7 @@ jobs:
         include:
           # Static Linux binaries also run on OpenWrt with a matching CPU.
           - { runner: ubuntu-latest, target: x86_64-unknown-linux-musl, name: linux-amd64-musl }
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, name: linux-amd64-glibc }
           - { runner: ubuntu-latest, target: aarch64-unknown-linux-musl, name: linux-arm64-musl }
           - { runner: ubuntu-latest, target: armv7-unknown-linux-musleabi, name: linux-armv7-musleabi }
           - { runner: ubuntu-latest, target: armv7-unknown-linux-musleabihf, name: linux-armv7-musleabihf }
@@ -37,13 +38,13 @@ jobs:
         shell: bash
         run: |
           rustup target add "$TARGET"
-          if [[ "$RUNNER_OS" == Linux ]]; then
+          if [[ "$TARGET" == *-linux-musl* ]]; then
             export RUSTFLAGS="-C linker=rust-lld -C target-feature=+crt-static"
           fi
           cargo build --locked --release --bin toml --target "$TARGET"
 
       - name: Verify static linking
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && contains(matrix.target, 'musl')
         run: |
           elf=$(readelf -l -d "target/$TARGET/release/toml")
           if grep -Eq 'INTERP|NEEDED' <<< "$elf"; then
