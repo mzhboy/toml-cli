@@ -314,6 +314,12 @@ tomltest!(delete_array_element, |mut t: TestCaseState| {
     check_eq("values = [1, 3]\n", &t.expect_success());
 });
 
+tomltest!(delete_alias, |mut t: TestCaseState| {
+    t.write_file(INITIAL);
+    t.cmd.args(["del", &t.filename(), "x.y"]);
+    check_eq(&INITIAL.replace("y = 1\n", ""), &t.expect_success());
+});
+
 tomltest!(delete_missing_is_silent, |mut t: TestCaseState| {
     t.write_file(INITIAL);
     t.cmd.args(["delete", &t.filename(), "x.missing"]);

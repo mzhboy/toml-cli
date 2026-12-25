@@ -70,6 +70,7 @@ enum Args {
     ///
     /// Specify `--in-place`/`-i` to write back to the input file, otherwise the
     /// modified file is printed.
+    #[structopt(visible_alias = "del")]
     Delete {
         /// Path to the TOML file to read
         #[structopt(parse(from_os_str))]
