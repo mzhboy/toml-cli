@@ -284,6 +284,50 @@ tomltest!(set_nested_array, |mut t: TestCaseState| {
     check_eq("args = [\"a,b\", [1, true]] # keep\n", &t.expect_success());
 });
 
+macro_rules! tomltest_delete {
+    ($name:ident, $name_w:ident, $query:expr, $expected:expr) => {
+        tomltest!($name, |mut t: TestCaseState| {
+            t.write_file(INITIAL);
+            t.cmd.args(["delete", &t.filename(), $query]);
+            check_eq(&$expected, &t.expect_success());
+            check_eq(INITIAL, &t.read_file());
+        });
+        tomltest!($name_w, |mut t: TestCaseState| {
+            t.write_file(INITIAL);
+            t.cmd.args(["delete", "--in-place", &t.filename(), $query]);
+            check_eq("", &t.expect_success());
+            check_eq(&$expected, &t.read_file());
+        });
+    };
+}
+
+tomltest_delete!(
+    delete_nested,
+    delete_nested_and_write,
+    "x.y",
+    INITIAL.replace("y = 1\n", "")
+);
+
+tomltest!(delete_array_element, |mut t: TestCaseState| {
+    t.write_file("values = [1, 2, 3]\n");
+    t.cmd.args(["delete", &t.filename(), "values[1]"]);
+    check_eq("values = [1, 3]\n", &t.expect_success());
+});
+
+tomltest!(delete_missing_is_silent, |mut t: TestCaseState| {
+    t.write_file(INITIAL);
+    t.cmd.args(["delete", &t.filename(), "x.missing"]);
+    check_eq("", &t.expect_error());
+    check_eq(INITIAL, &t.read_file());
+});
+
+tomltest!(delete_root_is_an_error, |mut t: TestCaseState| {
+    t.write_file(INITIAL);
+    t.cmd.args(["delete", &t.filename(), "."]);
+    check_contains("cannot delete the root document", &t.expect_error());
+    check_eq(INITIAL, &t.read_file());
+});
+
 tomltest!(invalid_array_preserves_file, |mut t: TestCaseState| {
     t.write_file(INITIAL);
     t.cmd.args(["set", "-i", &t.filename(), "x.y", "[1,,2]"]);

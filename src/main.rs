@@ -65,8 +65,27 @@ enum Args {
         #[structopt(short, long)]
         write: bool,
     },
-    //
-    // TODO: append/add (name TBD)
+
+    /// Edit the file to remove some data.
+    ///
+    /// Specify `--in-place`/`-i` to write back to the input file, otherwise the
+    /// modified file is printed.
+    Delete {
+        /// Path to the TOML file to read
+        #[structopt(parse(from_os_str))]
+        path: PathBuf,
+
+        /// Query within the TOML data (e.g. `dependencies.serde`, `foo[0].bar`)
+        query: String,
+
+        /// Update the input file instead of printing the result
+        #[structopt(short, long)]
+        in_place: bool,
+
+        /// Write back to file
+        #[structopt(short, long)]
+        write: bool,
+    },
 }
 
 #[derive(StructOpt)]
@@ -89,6 +108,8 @@ enum CliError {
     NotArray(),
     #[error("array index out of bounds")]
     ArrayIndexOob(),
+    #[error("cannot delete the root document")]
+    CannotDeleteRoot(),
 }
 
 /// An error that should cause a failure exit, but no message on stderr.
@@ -109,6 +130,12 @@ fn main() {
             in_place,
             write,
         } => set(&path, &query, &value_str, write || in_place),
+        Args::Delete {
+            path,
+            query,
+            in_place,
+            write,
+        } => delete(&path, &query, write || in_place),
     };
     result.unwrap_or_else(|err| {
         match err.downcast::<SilentError>() {
@@ -261,6 +288,62 @@ fn set(path: &PathBuf, query: &str, value_str: &str, write: bool) -> Result<(), 
             output.pop();
         }
     }
+    if write {
+        fs::write(path, output)?;
+    } else {
+        print!("{}", output);
+    }
+    Ok(())
+}
+
+fn delete(path: &PathBuf, query: &str, write: bool) -> Result<(), Error> {
+    let tpath = parse_query_cli(query)?.0;
+    if tpath.is_empty() {
+        Err(CliError::CannotDeleteRoot())?;
+    }
+
+    let input = fs::read_to_string(path)?;
+    let mut doc = input.parse::<Document>()?;
+
+    if walk_tpath(doc.as_item(), &tpath).is_none() {
+        Err(SilentError::KeyNotFound { key: query.into() })?;
+    }
+
+    let (parent_path, final_segment) = tpath.split_at(tpath.len() - 1);
+    let mut parent = doc.as_item_mut();
+    for segment in parent_path {
+        parent = match segment {
+            TpathSegment::Name(name) => parent.get_mut(name),
+            TpathSegment::Num(index) => parent.get_mut(*index),
+        }
+        .ok_or_else(|| SilentError::KeyNotFound { key: query.into() })?;
+    }
+
+    use TpathSegment::{Name, Num};
+    match &final_segment[0] {
+        Name(name) => {
+            if let Some(table) = parent.as_table_mut() {
+                table.remove(name);
+            } else if let Some(inline_table) =
+                parent.as_value_mut().and_then(Value::as_inline_table_mut)
+            {
+                inline_table.remove(name);
+            } else {
+                Err(CliError::QuerySyntaxError(query.into()))?;
+            }
+        }
+        Num(index) => {
+            if let Some(array) = parent.as_value_mut().and_then(Value::as_array_mut) {
+                array.remove(*index);
+            } else if let Some(array) = parent.as_array_of_tables_mut() {
+                array.remove(*index);
+            } else {
+                Err(CliError::NotArray())?;
+            }
+        }
+    }
+
+    let output = doc.to_string();
     if write {
         fs::write(path, output)?;
     } else {

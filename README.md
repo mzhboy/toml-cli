@@ -110,6 +110,25 @@ shell, wrap the array in single quotes to keep it together as one argument.
 toml set -i config.toml packages.argus.install_args '["/S"]'
 ```
 
+### Removing data: `toml delete`
+
+Remove a key or an array element at a TOML path. The command prints the edited
+document and leaves the input file unchanged by default.
+
+```sh
+$ toml delete config.toml dependencies.serde
+[dependencies]
+anyhow = "1"
+```
+
+Use `-i` or `--in-place` to save the result directly. The existing `-w` and
+`--write` options work the same way. Array elements can be removed with an
+index such as `servers[0]`.
+
+If the path does not exist, `toml delete` exits with a failure status without
+printing an error, matching the behavior of `toml get` for a missing key.
+
 ## Command reference
 
-Run `toml --help`, `toml get --help`, or `toml set --help` for all options.
+Run `toml --help`, `toml get --help`, `toml set --help`, or
+`toml delete --help` for all options.

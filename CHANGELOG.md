@@ -7,6 +7,11 @@
 * Switched from `failure` as a dependency to `anyhow` and `thiserror`,
   its recommended successors.
 
+## 0.2.8
+
+* Added `toml delete` for removing keys and array elements while preserving
+  the rest of the document's formatting.
+
 
 ## 0.2.3
 

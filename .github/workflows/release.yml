@@ -81,6 +81,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
           pattern: toml-*
@@ -93,5 +97,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum *.tar.xz *.zip > SHA256SUMS
+          version="${GITHUB_REF_NAME#v}"
+          awk -v version="$version" '
+            $0 == "## " version { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' ../CHANGELOG.md > RELEASE_NOTES.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes *.tar.xz *.zip SHA256SUMS
+            --verify-tag --generate-notes --notes-file RELEASE_NOTES.md \
+            *.tar.xz *.zip SHA256SUMS
